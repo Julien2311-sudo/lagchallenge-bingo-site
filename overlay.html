@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bingo Overlay</title>
+  <style>
+    :root {
+      --panel: rgba(11, 15, 24, 0.86);
+      --line: rgba(255,255,255,0.08);
+      --text: #f4efe8;
+      --muted: #beb6aa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      background: transparent;
+      color: var(--text);
+    }
+    .wrap { padding: 20px; }
+    .panel {
+      max-width: 1100px;
+      margin: 0 auto;
+      background:
+        radial-gradient(circle at top right, rgba(239,178,58,0.18), transparent 28%),
+        linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0)),
+        var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      overflow: hidden;
+      box-shadow: 0 28px 80px rgba(0,0,0,0.34);
+      backdrop-filter: blur(14px);
+    }
+    .head {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line);
+    }
+    .title {
+      font-size: 34px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      padding: 18px;
+    }
+    .cell {
+      min-height: 128px;
+      padding: 14px;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: rgba(22,27,38,0.92);
+      transition: transform 160ms ease, box-shadow 160ms ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .cell.claimed {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 24px rgba(0,0,0,0.28);
+    }
+    .badge {
+      display: inline-flex;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .name {
+      margin-top: 12px;
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.14;
+      text-transform: capitalize;
+    }
+    .claim {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <div class="head">
+        <div>
+          <div class="title">Bingo</div>
+          <div class="sub" id="summary">Warte auf Daten...</div>
+        </div>
+        <div class="sub" id="event">Noch kein Claim</div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+  <script>
+    let lastSequence = -1;
+    async function loadState() {
+      const response = await fetch('/api/state', { cache: 'no-store' });
+      if (!response.ok) return;
+      const state = await response.json();
+      render(state);
+      if (typeof state.sequence === 'number' && state.sequence > lastSequence) {
+        if (lastSequence >= 0) playSoftTone();
+        lastSequence = state.sequence;
+      }
+    }
+    function render(state) {
+      document.getElementById('summary').textContent = state.summary || 'Noch keine Daten';
+      document.getElementById('event').textContent = state.lastClaimText || 'Noch kein Claim';
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      (state.cells || []).forEach(cell => {
+        const el = document.createElement('div');
+        el.className = 'cell' + (cell.claimed ? ' claimed' : '');
+        el.style.borderColor = cell.claimed ? cell.color : 'rgba(255,255,255,0.08)';
+        el.style.background = cell.claimed
+          ? 'linear-gradient(160deg,' + withAlpha(cell.color, 0.26) + ',' + withAlpha(cell.color, 0.08) + ')'
+          : 'rgba(22,27,38,0.92)';
+        el.innerHTML = `
+          <div class="badge">${cell.type}</div>
+          <div class="name">${cell.name}</div>
+          <div class="claim">${cell.claimed ? ('Geholt von ' + cell.claimedBy) : 'Noch offen'}</div>
+        `;
+        grid.appendChild(el);
+      });
+    }
+    function withAlpha(hex, alpha) {
+      const clean = hex.replace('#','');
+      const num = parseInt(clean, 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+    function playSoftTone() {
+      const context = new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'triangle';
+      oscillator.frequency.value = 710;
+      gain.gain.value = 0.013;
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.08);
+    }
+    loadState();
+    setInterval(loadState, 1000);
+  </script>
+</body>
+</html>
